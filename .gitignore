@@ -1,0 +1,13 @@
+# 模型文件不入库（VRM 许可限制）
+#
+# model.vrm 的嵌元数据表明：avatarPermission=onlyAuthor、allowRedistribution=false、
+# modification=prohibited、commercialUsage=personalNonProfit、creditNotation=required，
+# 不允许公开再分发。请自行准备可分发/自有的 VRM/GLB 模型，放到本目录后使用「切换 VRM 模型」导入。
+model.vrm
+*.vrm
+
+# OS / 编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
