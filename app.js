@@ -684,7 +684,7 @@ document.querySelectorAll("#tabs .tab").forEach((btn) => {
 /* -------------------------------------------------------------------------- */
 
 function loadDefaultModel() {
-  loadModel("./model.vrm", { name: "model.vrm" });
+  loadModel("./model.vrm", { name: "model.vrm", defaultModel: true });
 }
 
 function guessResourceSize(url) {
@@ -739,7 +739,12 @@ function loadModel(url, options = {}) {
       if (loadId !== state.loadId) return;
       console.error(err);
       hideLoading();
-      toast("模型加载失败，请确认文件存在，并通过本地 HTTP 服务打开页面");
+      if (options.defaultModel && !state.vrm) {
+        // 线上版本因授权限制不包含默认模型（model.vrm 已被 .gitignore 排除）
+        toast("页面未内置默认模型（授权限制），请点「切换 VRM 模型」导入自己的 .vrm / .glb 文件");
+      } else {
+        toast("模型加载失败，请确认文件存在，并通过本地 HTTP 服务打开页面");
+      }
     }
   );
 }

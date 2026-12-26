@@ -2,12 +2,14 @@
 
 基于 Three.js + `@pixiv/three-vrm` 的浏览器端 VRM 预览工具：加载/导入模型、查看模型信息、调节表情与骨骼姿势，并播放预置场景动画。所有依赖均已本地化，核心功能可在**完全离线**环境下运行；角色语音优先使用在线 MiMo TTS，离线时自动回退系统语音。
 
+在线版（网页）：<https://vrm-viewer.cd-ii.com> —— 因默认模型不可再分发，线上不含 `model.vrm`，打开后点顶部「切换 VRM 模型」导入自己的模型即可。
+
 ## 功能
 
 - 加载默认 `model.vrm`，或通过顶部「切换 VRM 模型」按钮 / 拖拽导入其他 `.vrm` / `.glb` 文件
 - 展示模型信息：名称、作者、版本、身高、骨骼数、表情数、网格 / 材质、顶点 / 三角面等
 - 表情滑杆（开心、生气、难过、惊讶、放松、口型等），支持自动眨眼与视线跟随；另含「脸红」滑杆（模型没有 blush 表情，用面部皮肤材质着色模拟）
-she'zhi- 骨骼 Pose 调节：按躯干 / 左右臂 / 左右腿分组选择骨骼，X/Y/Z 三轴角度实时预览
+- 骨骼 Pose 调节：按躯干 / 左右臂 / 左右腿分组选择骨骼，X/Y/Z 三轴角度实时预览
 - 49 个预置动画（社交、情绪、循环、动作、待机、互动六组），含循环动画、10 秒手势舞、手舞足蹈、原地跑步、叉腿全蹲、下蹲 / 起身 / 坐下 / 起身姿态切换、沿 z 轴前后移动的「向前走」「后退」、沿 x 轴左右走动与归位、原地转圈、轻跳、踮脚张望、猜拳石头 / 剪刀 / 布手势
 - 桌面女友式交互：点击头部触发「摸头」、点击腰部触发「戳腰」，空闲时随机播放理头发 / 张望 / 换重心等小动作，长时间无操作会睡着，任意操作将其唤醒；加载后按时段自动问候（早 / 午 / 晚）
 - 情绪组合一键预设（开心 / 害羞 / 难过 / 生气 / 放松），同时调整表情、脸红与呼吸速率
@@ -50,6 +52,77 @@ python -m http.server 8000
 然后访问 <http://127.0.0.1:8000/>。
 
 > 打包完成后可断开网络：页面只请求本地文件（`index.html`、`app.js`、`animations.json`、`lib/three-bundle.js`、`model.vrm`、`assets/` 下的背景图），不依赖任何 CDN。
+
+## 在线部署（Cloudflare Workers）
+
+线上地址：<https://vrm-viewer.cd-ii.com>（备用 <https://vrm-viewer.yxming99.workers.dev>）
+
+纯静态站点，用 Cloudflare Workers「静态资源」托管，自定义域由 Workers 自动创建 DNS 记录并签发证书。**不要用 Cloudflare Pages 的自定义域**：Pages 需要 Zone.DNS 编辑权限（普通 wrangler OAuth 令牌没有）。
+
+### 关键约束：被 git 忽略的文件不能上线
+
+`model.vrm` / `*.vrm` 在 `.gitignore` 中（授权禁止再分发），因此**不能把项目根目录直接当 assets 目录**——那样会把 15 MB 的默认模型一起传上去。这里用一个部署暂存目录 `dist/`，只复制 **git 跟踪的运行时文件**，忽略项永远不会进入产物：
+
+```powershell
+cd D:\opensource\vrm-viewer
+$files = git ls-files | Where-Object { $_ -match '^(index\.html|app\.js|animations\.json|assets/|lib/)' }
+if (Test-Path dist) { Remove-Item -LiteralPath dist -Recurse -Force }
+foreach ($f in $files) {
+  $dst = Join-Path (Join-Path $PWD 'dist') $f
+  New-Item -ItemType Directory -Force -Path (Split-Path $dst) | Out-Null
+  Copy-Item -LiteralPath (Join-Path $PWD $f) -Destination $dst -Force
+}
+```
+
+`dist/` 已加入 `.gitignore`。产物固定为 8 个文件：`index.html`、`app.js`、`animations.json`、`assets/` 四张背景图、`lib/three-bundle.js`。
+
+### 部署配置
+
+`wrangler.toml`（项目根目录）：
+
+```toml
+name = "vrm-viewer"
+compatibility_date = "2025-12-01"
+workers_dev = true
+
+routes = [
+  { pattern = "vrm-viewer.cd-ii.com", custom_domain = true }
+]
+
+[assets]
+directory = "./dist"
+```
+
+- `routes` 必须写在 `[assets]` 之前，否则会被 TOML 归入 assets 字段并报 `Unexpected fields`；
+- 纯静态资源 Worker 不写 `main` 入口，只声明 `[assets]`。
+
+### 部署步骤
+
+```powershell
+# 1. 认证（二选一）
+npx wrangler login
+# 或用环境变量
+$env:CLOUDFLARE_API_TOKEN  = "<Cloudflare API token>"
+$env:CLOUDFLARE_ACCOUNT_ID = "<account id>"
+
+# 2. 生成部署暂存目录（见上一节脚本），然后在项目根目录部署
+npx wrangler deploy
+```
+
+成功输出 `https://vrm-viewer.yxming99.workers.dev` 与 `vrm-viewer.cd-ii.com (custom domain)`，本次上传 8 个文件。
+
+### 部署后核对
+
+```powershell
+Resolve-DnsName vrm-viewer.cd-ii.com -Server 1.1.1.1          # Cloudflare 代理 A 记录
+curl.exe -I https://vrm-viewer.cd-ii.com/                      # 200 text/html
+curl.exe -I https://vrm-viewer.cd-ii.com/lib/three-bundle.js   # 200 text/javascript
+curl.exe -I https://vrm-viewer.cd-ii.com/model.vrm             # 必须 404：模型未上线
+```
+
+- `/index.html` 307 跳转 `/` 属正常；自定义域刚生效时首次访问可能 500，重试即 200；
+- 线上没有默认模型，页面会提示「页面未内置默认模型（授权限制），请点「切换 VRM 模型」导入自己的 .vrm / .glb 文件」，UI、背景、动画列表均正常可用；
+- TTS 的 API Key 只存浏览器 localStorage，不要在线上页面填真实生产 Key（前端可见），公网使用请改走服务端代理。
 
 ## 打包离线依赖（lib/three-bundle.js）
 

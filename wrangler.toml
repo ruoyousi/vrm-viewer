@@ -1,0 +1,17 @@
+# vrm-viewer —— 静态站点 Cloudflare Workers 部署配置
+# 部署：在项目根目录执行
+#   $env:CLOUDFLARE_API_TOKEN = "<token>"; $env:CLOUDFLARE_ACCOUNT_ID = "<account_id>"
+#   npx wrangler deploy
+#
+# dist/ 是部署暂存目录：由脚本把「git 跟踪的运行时文件」复制进去，
+# 被 .gitignore 忽略的 model.vrm / *.vrm 永远不会进入部署产物。
+name = "vrm-viewer"
+compatibility_date = "2025-12-01"
+workers_dev = true
+
+routes = [
+  { pattern = "vrm-viewer.cd-ii.com", custom_domain = true }
+]
+
+[assets]
+directory = "./dist"
